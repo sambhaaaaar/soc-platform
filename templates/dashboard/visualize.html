@@ -1,0 +1,270 @@
+{% extends 'base.html' %}
+{% block nav_visualize %}active{% endblock %}
+{% block breadcrumbs %}
+<span class="breadcrumb-active">Data Visualizer</span>
+{% endblock %}
+{% block page_title %}Visualize Sandbox{% endblock %}
+
+{% block workspace %}
+<main class="workspace-flush" style="display: flex; gap: 16px; padding: 16px;">
+    
+    <!-- LEFT PANE: Controls -->
+    <div style="flex: 1; display: flex; flex-direction: column; gap: 16px; min-width: 300px; max-width: 400px;">
+        
+        <div class="pane">
+            <div class="pane-header"><span><i class="fas fa-database"></i> Query Parameters</span></div>
+            <div class="pane-body" style="display: flex; flex-direction: column; gap: 16px;">
+                
+                <div>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary); margin-bottom: 8px;">TARGET INDEX</div>
+                    <select id="dataIndexSelect" class="hud-input">
+                        <option value="alerts" selected>security-alerts [{{ alerts_count }} records]</option>
+                        <option value="events">security-events [{{ events_count }} records]</option>
+                    </select>
+                </div>
+                
+                <div>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary); margin-bottom: 8px;">AGGREGATION FIELD (X-AXIS)</div>
+                    <select id="filterField" class="hud-input">
+                        <option value="severity">severity</option>
+                        <option value="status">status</option>
+                        <option value="alert_type">alert_type / event_type</option>
+                        <option value="source_ip">source_ip</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <div class="pane" style="flex: 1;">
+            <div class="pane-header"><span><i class="fas fa-filter"></i> Filters</span></div>
+            <div class="pane-body" style="display: flex; flex-direction: column; gap: 16px;">
+                
+                <div>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary); margin-bottom: 8px;">OPERATOR</div>
+                    <select id="filterOperator" class="hud-input">
+                        <option value="is">EQUALS (==)</option>
+                        <option value="contains">CONTAINS</option>
+                    </select>
+                </div>
+
+                <div>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary); margin-bottom: 8px;">VALUE</div>
+                    <input id="filterValue" type="text" class="hud-input" placeholder="e.g. critical, brute">
+                </div>
+
+                <div style="display: flex; gap: 8px; margin-top: auto;">
+                    <button id="applyFilterBtn" class="hud-btn primary" style="flex: 1;">APPLY FILTER</button>
+                    <button id="clearFilterBtn" class="hud-btn">CLEAR</button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- RIGHT PANE: Canvas -->
+    <div style="flex: 2; display: flex; flex-direction: column; gap: 16px;">
+        
+        <div class="pane" style="flex: 1; display: flex; flex-direction: column;">
+            <div class="pane-header" style="display: flex; justify-content: space-between; align-items: center; padding: 6px 10px;">
+                <span><i class="fas fa-chart-area"></i> Visualization Canvas</span>
+                <div style="display: flex; gap: 4px;" id="chartTypeToolbar">
+                    <button class="hud-btn chart-type-btn primary" data-chart="table"><i class="fas fa-table"></i></button>
+                    <button class="hud-btn chart-type-btn" data-chart="pie"><i class="fas fa-chart-pie"></i></button>
+                    <button class="hud-btn chart-type-btn" data-chart="bar"><i class="fas fa-chart-bar"></i></button>
+                    <button class="hud-btn chart-type-btn" data-chart="line"><i class="fas fa-chart-line"></i></button>
+                    <button class="hud-btn chart-type-btn" data-chart="area"><i class="fas fa-area-chart"></i></button>
+                </div>
+            </div>
+            
+            <div class="pane-body" style="padding: 16px; position: relative; display: flex; flex-direction: column; overflow: hidden;">
+                <div id="visualizationCanvas" style="flex: 1; display: flex; align-items: center; justify-content: center; position: relative; min-height: 0;">
+                    <canvas id="visualizationChart" style="width: 100%; height: 100%; display: none;"></canvas>
+                    
+                    <div id="tableView" style="width: 100%; height: 100%; overflow-y: auto;">
+                        <table class="hud-table">
+                            <thead>
+                                <tr>
+                                    <th style="padding-left: 12px;">AGGREGATION KEY</th>
+                                    <th>VALUE</th>
+                                    <th style="padding-right: 12px;">HITS</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const alertsData = JSON.parse('{{ alerts_data_json|escapejs }}');
+    const eventsData = JSON.parse('{{ events_data_json|escapejs }}');
+    
+    // Tactical Neon Palette
+    const chartColors = [
+        '#0088ff', '#bb00ff', '#00ff66', '#ff8800', '#ff3333', '#00e5ff', '#ff00aa', '#ffff00'
+    ];
+
+    let currentIndex = 'alerts';
+    let currentChart = 'table';
+    let currentFilter = null;
+
+    const ctx = document.getElementById('visualizationChart').getContext('2d');
+    let chartInstance;
+
+    function getActiveDataset() {
+        return currentIndex === 'alerts' ? alertsData : eventsData;
+    }
+
+    function buildFilterPredicate() {
+        if (!currentFilter) return () => true;
+        const { field, operator, value } = currentFilter;
+        return item => {
+            let itemVal = item[field];
+            if (field === 'alert_type' && item.event_type) {
+                itemVal = item.event_type;
+            }
+            const fieldValue = String(itemVal || '').toLowerCase();
+            const queryValue = String(value || '').toLowerCase();
+            return operator === 'contains'
+                ? fieldValue.includes(queryValue)
+                : fieldValue === queryValue;
+        };
+    }
+
+    function updateVisualization() {
+        const rawData = getActiveDataset();
+        const data = rawData.filter(buildFilterPredicate());
+        const counts = {};
+        const key = document.getElementById('filterField').value;
+
+        data.forEach(item => {
+            let val = item[key];
+            if (key === 'alert_type' && item.event_type) {
+                val = item.event_type;
+            }
+            const displayVal = val || 'Unknown';
+            counts[displayVal] = (counts[displayVal] || 0) + 1;
+        });
+
+        const labels = Object.keys(counts);
+        const values = Object.values(counts);
+
+        if (currentChart === 'table') {
+            document.getElementById('visualizationChart').style.display = 'none';
+            document.getElementById('tableView').style.display = 'block';
+            const tableBody = document.getElementById('tableBody');
+            tableBody.innerHTML = '';
+            
+            if (labels.length === 0) {
+                tableBody.innerHTML = `<tr><td colspan="3" style="text-align: center; color: var(--text-tertiary); padding: 40px 0;">No matching records in dataset</td></tr>`;
+            } else {
+                labels.forEach((label, index) => {
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary); padding-left: 12px;">${key.toUpperCase()}</td>
+                        <td style="font-weight: 500; color: var(--text);">${label}</td>
+                        <td style="font-family: 'JetBrains Mono', monospace; color: var(--blue); padding-right: 12px;">${values[index]}</td>
+                    `;
+                    tableBody.appendChild(row);
+                });
+            }
+            if (chartInstance) chartInstance.destroy();
+            return;
+        }
+
+        document.getElementById('visualizationChart').style.display = 'block';
+        document.getElementById('tableView').style.display = 'none';
+
+        if (chartInstance) chartInstance.destroy();
+
+        let chartType = currentChart;
+        let fillValue = false;
+        
+        if (currentChart === 'pie') chartType = 'doughnut';
+        else if (currentChart === 'area') { chartType = 'line'; fillValue = true; }
+
+        let datasetConfig = {
+            label: `Count by ${key}`,
+            data: values,
+            borderWidth: 1,
+            tension: 0.1
+        };
+
+        if (chartType === 'doughnut') {
+            datasetConfig.backgroundColor = labels.map((_, i) => chartColors[i % chartColors.length]);
+            datasetConfig.borderColor = '#000000';
+            datasetConfig.borderWidth = 2;
+        } else if (chartType === 'bar') {
+            datasetConfig.backgroundColor = labels.map((_, i) => chartColors[i % chartColors.length]);
+            datasetConfig.borderColor = 'transparent';
+            datasetConfig.borderRadius = 0;
+        } else if (chartType === 'line' && fillValue) {
+            datasetConfig.borderColor = '#bb00ff';
+            datasetConfig.backgroundColor = 'rgba(187, 0, 255, 0.15)';
+            datasetConfig.fill = true;
+            datasetConfig.pointBackgroundColor = '#bb00ff';
+            datasetConfig.pointBorderColor = '#000';
+            datasetConfig.pointRadius = 3;
+            datasetConfig.borderWidth = 2;
+        } else if (chartType === 'line' && !fillValue) {
+            datasetConfig.borderColor = '#0088ff';
+            datasetConfig.backgroundColor = 'transparent';
+            datasetConfig.fill = false;
+            datasetConfig.pointBackgroundColor = '#0088ff';
+            datasetConfig.pointBorderColor = '#000';
+            datasetConfig.pointRadius = 3;
+            datasetConfig.borderWidth = 2;
+        }
+
+        chartInstance = new Chart(ctx, {
+            type: chartType,
+            data: { labels, datasets: [datasetConfig] },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { 
+                        display: chartType === 'doughnut',
+                        position: 'right',
+                        labels: { color: '#a3a3a3', font: { family: 'JetBrains Mono', size: 10 } } 
+                    }
+                },
+                scales: chartType !== 'doughnut' ? {
+                    x: { ticks: { color: '#525252', font: { family: 'JetBrains Mono', size: 9 } }, grid: { color: '#1a1a1a' } },
+                    y: { beginAtZero: true, ticks: { color: '#525252', font: { family: 'JetBrains Mono', size: 9 } }, grid: { color: '#1a1a1a' } }
+                } : {}
+            }
+        });
+    }
+
+    document.querySelectorAll('.chart-type-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.chart-type-btn').forEach(el => el.classList.remove('primary'));
+            btn.classList.add('primary');
+            currentChart = btn.dataset.chart;
+            updateVisualization();
+        });
+    });
+
+    document.getElementById('dataIndexSelect').addEventListener('change', e => { currentIndex = e.target.value; updateVisualization(); });
+    document.getElementById('filterField').addEventListener('change', () => updateVisualization());
+    document.getElementById('applyFilterBtn').addEventListener('click', () => {
+        currentFilter = { field: document.getElementById('filterField').value, operator: document.getElementById('filterOperator').value, value: document.getElementById('filterValue').value };
+        updateVisualization();
+    });
+    document.getElementById('clearFilterBtn').addEventListener('click', () => {
+        document.getElementById('filterValue').value = '';
+        currentFilter = null;
+        updateVisualization();
+    });
+
+    updateVisualization();
+</script>
+{% endblock %}

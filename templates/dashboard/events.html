@@ -1,0 +1,154 @@
+{% extends 'base.html' %}
+{% block nav_events %}active{% endblock %}
+{% block breadcrumbs %}
+<span class="breadcrumb-active">Telemetry Stream</span>
+{% endblock %}
+{% block page_title %}Events Explorer{% endblock %}
+
+{% block workspace %}
+<main class="workspace-flush">
+    <div class="pane" style="flex: 1; border: none;">
+        <!-- HUD Header with Controls -->
+        <div class="pane-header" style="display: flex; flex-direction: column; gap: 12px; padding: 12px 16px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <i class="fas fa-stream"></i> <span>Raw Telemetry Feed</span>
+                    <span style="color: var(--text-tertiary); margin-left: 12px;">[{{ total_events }} records]</span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 12px;">
+                    <span id="refresh-timer" style="color: var(--green); font-family: 'JetBrains Mono', monospace;"><i class="fas fa-sync-alt me-1"></i>30s</span>
+                </div>
+            </div>
+
+            <!-- Search and Filter Bar -->
+            <form method="get" style="display: flex; gap: 8px; width: 100%;">
+                <div style="flex: 1;">
+                    <input type="text" name="q" value="{{ query }}" placeholder="Search query (IPs, keywords)..." class="hud-input">
+                </div>
+                <select name="severity" class="hud-input" style="width: auto;">
+                    <option value="">Any Severity</option>
+                    <option value="critical" {% if selected_severity == 'critical' %}selected{% endif %}>Critical</option>
+                    <option value="high" {% if selected_severity == 'high' %}selected{% endif %}>High</option>
+                    <option value="medium" {% if selected_severity == 'medium' %}selected{% endif %}>Medium</option>
+                    <option value="low" {% if selected_severity == 'low' %}selected{% endif %}>Low</option>
+                </select>
+                <button type="submit" class="hud-btn primary"><i class="fas fa-search"></i></button>
+                <a href="{% url 'events' %}" class="hud-btn"><i class="fas fa-times"></i></a>
+            </form>
+            
+            <!-- Context Strip -->
+            <div style="display: flex; gap: 16px; font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-secondary); text-transform: uppercase;">
+                <div style="display: flex; gap: 8px;">
+                    {% for severity, count in by_severity.items %}
+                    <span style="display: flex; gap: 4px; align-items: center;">
+                        <div style="width: 4px; height: 4px; border-radius: 50%; background: var(--{{ severity|default:'blue' }});"></div>
+                        {{ severity }}: <span style="color: var(--text);">{{ count }}</span>
+                    </span>
+                    {% endfor %}
+                </div>
+                <div style="color: var(--border);">|</div>
+                <div style="display: flex; gap: 8px;">
+                    {% for index_name, count in by_index.items %}
+                    <span>{{ index_name }}: <span style="color: var(--text);">{{ count }}</span></span>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Scrollable Table Body -->
+        <div class="pane-body" style="padding: 0;">
+            <table class="hud-table">
+                <thead>
+                    <tr>
+                        <th style="width: 140px; padding-left: 16px;">Timestamp</th>
+                        <th>Type</th>
+                        <th>Severity</th>
+                        <th>Source IP</th>
+                        <th>Dest IP</th>
+                        <th>Host</th>
+                        <th>Index</th>
+                        <th style="padding-right: 16px;">Description</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for event in events %}
+                    <tr onclick="inspectEvent({{ forloop.counter0 }})" style="cursor: pointer;">
+                        <td style="font-family: 'JetBrains Mono', monospace; color: var(--text-tertiary); padding-left: 16px;">
+                            {{ event.timestamp|slice:":19" }}
+                        </td>
+                        <td style="font-family: 'JetBrains Mono', monospace; font-weight: 500; color: var(--text);">
+                            {{ event.event_type }}
+                        </td>
+                        <td>
+                            <span class="sev-badge sev-{{ event.severity }}">{{ event.severity|upper }}</span>
+                        </td>
+                        <td>
+                            <a href="{% url 'events' %}?q={{ event.source_ip }}" class="pivot-link" onclick="event.stopPropagation()">{{ event.source_ip }}</a>
+                        </td>
+                        <td style="font-family: 'JetBrains Mono', monospace; color: var(--text-secondary);">{{ event.dest_ip }}</td>
+                        <td style="color: var(--text-secondary);">{{ event.hostname }}</td>
+                        <td style="font-family: 'JetBrains Mono', monospace; color: var(--text-tertiary); max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                            {{ event.index }}
+                        </td>
+                        <td style="max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 16px;">
+                            {{ event.description }}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="8" style="text-align: center; color: var(--text-tertiary); padding: 40px 0;">
+                            No telemetry documents match filters
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</main>
+
+<!-- Event Inspector Modal -->
+<div class="modal fade" id="eventInspectorModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fas fa-file-code me-2" style="color: var(--blue);"></i>Document Inspector</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" style="padding: 16px;">
+                <div style="display: flex; gap: 8px; margin-bottom: 12px;">
+                    <a id="actionSearchAlerts" href="#" class="hud-btn"><i class="fas fa-search"></i> Source IP Alerts</a>
+                    <a href="{% url 'alerts_list' %}" class="hud-btn"><i class="fas fa-bell"></i> Alert Queue</a>
+                </div>
+                <div style="background: var(--bg); border: 1px solid var(--border); padding: 14px; max-height: 340px; overflow-y: auto;">
+                    <pre id="jsonPreContainer" style="font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; color: var(--green); margin: 0; white-space: pre-wrap; word-wrap: break-word;"></pre>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const parsedEvents = JSON.parse('{{ events_data_json|escapejs }}');
+
+    function inspectEvent(index) {
+        const event = parsedEvents[index];
+        if (!event) return;
+        document.getElementById('jsonPreContainer').innerText = JSON.stringify(event, null, 4);
+        const ip = event.source_ip;
+        document.getElementById('actionSearchAlerts').href = `/alerts-list/?q=${encodeURIComponent(ip)}`;
+        const modal = new bootstrap.Modal(document.getElementById('eventInspectorModal'));
+        modal.show();
+    }
+
+    let seconds = 30;
+    const timer = document.getElementById('refresh-timer');
+    setInterval(function(){
+        seconds--;
+        if(timer) timer.innerHTML = '<i class="fas fa-sync-alt me-1"></i>' + seconds + 's';
+        if(seconds <= 0) window.location.reload();
+    }, 1000);
+</script>
+{% endblock %}

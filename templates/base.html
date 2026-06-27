@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}ATHENA — SOC Platform{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+        :root {
+            /* Mission Control Design Tokens */
+            --bg: #000000;
+            --surface: #050505;
+            --surface-raised: #0a0a0a;
+            --border: #1a1a1a;
+            --border-hover: #333333;
+            
+            --text: #ffffff;
+            --text-secondary: #a3a3a3;
+            --text-tertiary: #525252;
+
+            /* Terminal/Tactical Accents */
+            --red: #ff3333;
+            --orange: #ff8800;
+            --yellow: #ffcc00;
+            --green: #00ff66;
+            --blue: #0088ff;
+            --purple: #bb00ff;
+
+            --sidebar-width: 56px;
+            --navbar-height: 40px;
+            --radius: 0px; /* Sharp corners for HUD feel */
+            --radius-sm: 0px;
+            --transition: 0.15s ease;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        /* Tactical Scrollbar */
+        ::-webkit-scrollbar { width: 3px; height: 3px; }
+        ::-webkit-scrollbar-track { background: var(--bg); }
+        ::-webkit-scrollbar-thumb { background: var(--text-tertiary); }
+        ::-webkit-scrollbar-thumb:hover { background: var(--text-secondary); }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            font-size: 0.8rem;
+            overflow: hidden; /* No global scroll, pane-level scrolling only */
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            width: 100vw;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        /* ═══════════════════════════════════════
+           TOP HUD STRIP
+           ═══════════════════════════════════════ */
+        .top-hud {
+            height: var(--navbar-height);
+            background-color: var(--bg);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 16px;
+            z-index: 1050;
+            flex-shrink: 0;
+        }
+
+        .hud-left {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .hud-brand {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            text-decoration: none;
+            color: var(--text);
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 600;
+            font-size: 0.75rem;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+        }
+
+        .hud-brand i { color: var(--blue); }
+
+        .hud-divider {
+            width: 1px;
+            height: 16px;
+            background-color: var(--border);
+        }
+
+        .hud-breadcrumbs {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.65rem;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+        }
+
+        .hud-breadcrumbs a {
+            color: var(--text-secondary);
+            text-decoration: none;
+            transition: color var(--transition);
+        }
+        .hud-breadcrumbs a:hover { color: var(--text); }
+
+        .hud-right {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        /* HUD Search */
+        .hud-search {
+            position: relative;
+            width: 250px;
+        }
+
+        .hud-search input {
+            width: 100%;
+            background-color: transparent;
+            border: 1px solid var(--border);
+            color: var(--text);
+            padding: 4px 8px 4px 24px;
+            font-size: 0.7rem;
+            font-family: 'JetBrains Mono', monospace;
+            transition: border-color var(--transition);
+        }
+
+        .hud-search input:focus {
+            outline: none;
+            border-color: var(--text-secondary);
+        }
+
+        .hud-search i {
+            position: absolute;
+            left: 8px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--text-tertiary);
+            font-size: 0.65rem;
+        }
+
+        /* HUD Actions */
+        .hud-action {
+            background: none;
+            border: none;
+            color: var(--text-secondary);
+            font-size: 0.8rem;
+            cursor: pointer;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 4px;
+            transition: color var(--transition);
+        }
+        .hud-action:hover { color: var(--text); }
+
+        .hud-badge {
+            position: absolute;
+            top: 2px;
+            right: 2px;
+            width: 4px;
+            height: 4px;
+            background-color: var(--red);
+            border-radius: 50%;
+        }
+
+        /* HUD User */
+        .hud-user {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.65rem;
+            color: var(--text-secondary);
+            text-decoration: none;
+            padding-left: 12px;
+            border-left: 1px solid var(--border);
+        }
+        .hud-user i { font-size: 0.75rem; }
+        .hud-user:hover { color: var(--text); }
+
+        /* ═══════════════════════════════════════
+           LAYOUT WRAPPER
+           ═══════════════════════════════════════ */
+        .app-body {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* ═══════════════════════════════════════
+           LEFT RAIL (Sidebar)
+           ═══════════════════════════════════════ */
+        .rail {
+            width: var(--sidebar-width);
+            background-color: var(--bg);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 12px 0;
+            z-index: 1000;
+            flex-shrink: 0;
+        }
+
+        .rail-link {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 32px;
+            height: 32px;
+            color: var(--text-tertiary);
+            text-decoration: none;
+            font-size: 0.9rem;
+            margin-bottom: 8px;
+            transition: all var(--transition);
+            position: relative;
+        }
+
+        .rail-link:hover { color: var(--text); }
+        .rail-link.active {
+            color: var(--text);
+            background-color: var(--surface-raised);
+        }
+
+        .rail-link::after {
+            content: attr(data-title);
+            position: absolute;
+            left: 40px;
+            background-color: var(--surface);
+            border: 1px solid var(--border);
+            color: var(--text);
+            padding: 4px 8px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.65rem;
+            text-transform: uppercase;
+            white-space: nowrap;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity var(--transition);
+            z-index: 2000;
+        }
+
+        .rail-link:hover::after { opacity: 1; }
+
+        .rail-bottom {
+            margin-top: auto;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .hud-status-dot {
+            width: 6px;
+            height: 6px;
+            background-color: var(--green);
+            border-radius: 50%;
+            box-shadow: 0 0 8px var(--green);
+        }
+
+        /* ═══════════════════════════════════════
+           MAIN WORKSPACE
+           ═══════════════════════════════════════ */
+        .workspace {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            position: relative;
+            background-color: var(--surface);
+        }
+
+        /* Allow scrolling within workspace if needed by specific pages */
+        .workspace-scrollable {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px;
+        }
+
+        /* For full map/hud views, we drop padding */
+        .workspace-flush {
+            flex: 1;
+            display: flex;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* ═══════════════════════════════════════
+           UI ELEMENTS (Terminal / HUD Style)
+           ═══════════════════════════════════════ */
+        
+        .pane {
+            background-color: var(--bg);
+            border: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .pane-header {
+            padding: 6px 10px;
+            background-color: var(--surface-raised);
+            border-bottom: 1px solid var(--border);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.65rem;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-shrink: 0;
+        }
+
+        .pane-body {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px;
+        }
+
+        /* Typography */
+        .font-mono { font-family: 'JetBrains Mono', monospace; }
+        
+        code {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.9em;
+            color: var(--blue);
+        }
+
+        /* Interactive Elements */
+        .pivot-link {
+            color: var(--text);
+            text-decoration: underline;
+            text-decoration-color: var(--border-hover);
+            text-decoration-style: dashed;
+            cursor: pointer;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            transition: all var(--transition);
+        }
+        .pivot-link:hover {
+            color: var(--blue);
+            text-decoration-color: var(--blue);
+            text-decoration-style: solid;
+        }
+
+        .hud-btn {
+            background: transparent;
+            border: 1px solid var(--border);
+            color: var(--text-secondary);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.65rem;
+            text-transform: uppercase;
+            padding: 4px 10px;
+            cursor: pointer;
+            transition: all var(--transition);
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .hud-btn:hover {
+            border-color: var(--text-tertiary);
+            color: var(--text);
+        }
+        .hud-btn.primary {
+            border-color: rgba(0, 136, 255, 0.3);
+            color: var(--blue);
+        }
+        .hud-btn.primary:hover {
+            background: rgba(0, 136, 255, 0.1);
+            border-color: var(--blue);
+        }
+
+        .hud-input {
+            background: transparent;
+            border: 1px solid var(--border);
+            color: var(--text);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            padding: 4px 8px;
+            width: 100%;
+        }
+        .hud-input:focus {
+            outline: none;
+            border-color: var(--blue);
+        }
+
+        /* Badges */
+        .sev-badge {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.6rem;
+            text-transform: uppercase;
+            padding: 1px 4px;
+            border: 1px solid transparent;
+        }
+        .sev-critical { color: var(--red); border-color: rgba(255, 51, 51, 0.3); }
+        .sev-high     { color: var(--yellow); border-color: rgba(255, 204, 0, 0.3); }
+        .sev-medium   { color: var(--orange); border-color: rgba(255, 136, 0, 0.3); }
+        .sev-low      { color: var(--green); border-color: rgba(0, 255, 102, 0.3); }
+
+        /* Tables (Dense list view style) */
+        .hud-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        .hud-table th {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.65rem;
+            color: var(--text-tertiary);
+            text-transform: uppercase;
+            font-weight: 400;
+            text-align: left;
+            padding: 4px 8px;
+            border-bottom: 1px solid var(--border);
+            position: sticky;
+            top: 0;
+            background: var(--bg);
+            z-index: 10;
+        }
+        .hud-table td {
+            padding: 6px 8px;
+            font-size: 0.75rem;
+            border-bottom: 1px solid var(--border);
+            color: var(--text-secondary);
+        }
+        .hud-table tr:hover td {
+            background-color: var(--surface-raised);
+            color: var(--text);
+        }
+        .hud-table tr:last-child td { border-bottom: none; }
+
+        /* Generic Modals */
+        .modal-content {
+            background-color: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 0;
+        }
+        .modal-header, .modal-footer {
+            border-color: var(--border);
+            padding: 10px 16px;
+        }
+        .modal-title {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8rem;
+            text-transform: uppercase;
+        }
+    </style>
+    {% block extra_head %}{% endblock %}
+</head>
+<body class="{% if user.is_authenticated %}authenticated{% endif %}">
+
+    {% if user.is_authenticated %}
+    <!-- TOP HUD STRIP -->
+    <header class="top-hud">
+        <div class="hud-left">
+            <a href="{% url 'dashboard' %}" class="hud-brand">
+                <i class="fas fa-crosshairs"></i> Athena
+            </a>
+            <div class="hud-divider"></div>
+            <div class="hud-breadcrumbs">
+                {% block breadcrumbs %}{% endblock %}
+            </div>
+        </div>
+
+        <div class="hud-right">
+            <form action="{% url 'threat_hunting' %}" method="get" class="hud-search">
+                <i class="fas fa-search"></i>
+                <input type="text" name="q" placeholder="Global indicator search...">
+            </form>
+            
+            <button class="hud-action" title="Notifications" data-bs-toggle="dropdown">
+                <i class="fas fa-bell"></i>
+                {% if request.unread_notifications_count > 0 %}
+                <span class="hud-badge"></span>
+                {% endif %}
+            </button>
+            
+            <div class="hud-divider"></div>
+
+            <a href="#" class="hud-user">
+                <i class="fas fa-user-circle"></i>
+                {{ user.username }}
+            </a>
+        </div>
+    </header>
+
+    <!-- APP BODY -->
+    <div class="app-body">
+        <!-- LEFT RAIL -->
+        <nav class="rail">
+            <a href="{% url 'dashboard' %}" class="rail-link {% block nav_home %}{% endblock %}" data-title="Command Center">
+                <i class="fas fa-globe-americas"></i>
+            </a>
+            <a href="{% url 'threat_map' %}" class="rail-link {% block nav_threat_map %}{% endblock %}" data-title="Network Topology">
+                <i class="fas fa-network-wired"></i>
+            </a>
+            <a href="{% url 'events' %}" class="rail-link {% block nav_events %}{% endblock %}" data-title="Telemetry Stream">
+                <i class="fas fa-stream"></i>
+            </a>
+            <a href="{% url 'alerts_list' %}" class="rail-link {% block nav_alerts %}{% endblock %}" data-title="Active Threats">
+                <i class="fas fa-exclamation-triangle"></i>
+            </a>
+            <a href="{% url 'incident_list' %}" class="rail-link {% block nav_incidents %}{% endblock %}" data-title="Incident Dossiers">
+                <i class="fas fa-folder-open"></i>
+            </a>
+            <a href="{% url 'threat_hunting' %}" class="rail-link {% block nav_hunting %}{% endblock %}" data-title="IOC Hunting">
+                <i class="fas fa-search"></i>
+            </a>
+            <a href="{% url 'visualize' %}" class="rail-link {% block nav_visualize %}{% endblock %}" data-title="Data Visualizer">
+                <i class="fas fa-chart-line"></i>
+            </a>
+            <a href="{% url 'suppression_list' %}" class="rail-link {% block nav_suppressions %}{% endblock %}" data-title="Tuning & Filters">
+                <i class="fas fa-sliders-h"></i>
+            </a>
+
+            <div class="rail-bottom">
+                <div class="hud-status-dot" title="System Online"></div>
+                <form action="{% url 'logout' %}" method="post" style="margin-top: 16px;">
+                    {% csrf_token %}
+                    <button type="submit" class="rail-link" style="border: none; background: none; margin: 0;" data-title="Disconnect">
+                        <i class="fas fa-power-off"></i>
+                    </button>
+                </form>
+            </div>
+        </nav>
+
+        <!-- WORKSPACE -->
+        {% block workspace %}
+        <main class="workspace-scrollable">
+            {% block content %}{% endblock %}
+        </main>
+        {% endblock %}
+    </div>
+    
+    {% else %}
+    <!-- LOGIN VIEW -->
+    {% block login_content %}{% endblock %}
+    {% endif %}
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

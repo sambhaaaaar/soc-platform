@@ -1,0 +1,254 @@
+{% extends 'base.html' %}
+{% block nav_home %}active{% endblock %}
+{% block breadcrumbs %}
+<span class="breadcrumb-active">Global Feed</span>
+{% endblock %}
+{% block page_title %}Command Center{% endblock %}
+
+{% block workspace %}
+<!-- Flush workspace for full viewport map -->
+<main class="workspace-flush">
+    <!-- Centerpiece Graph (Background) -->
+    <div id="networkTopologyCanvas" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; background: var(--bg);"></div>
+
+    <!-- HUD Overlay Left: Live Telemetry -->
+    <div style="position: absolute; top: 16px; left: 16px; bottom: 16px; width: 320px; z-index: 10; display: flex; flex-direction: column; gap: 16px; pointer-events: none;">
+        
+        <div class="pane" style="flex: 1; background: rgba(5, 5, 5, 0.85); backdrop-filter: blur(10px); pointer-events: auto;">
+            <div class="pane-header">
+                <span><i class="fas fa-stream"></i> Telemetry Stream</span>
+                <span style="color: var(--green); display: flex; align-items: center; gap: 4px;">
+                    <div style="width: 4px; height: 4px; background: var(--green); border-radius: 50%; box-shadow: 0 0 6px var(--green);"></div> LIVE
+                </span>
+            </div>
+            <div class="pane-body" style="padding: 0;">
+                <table class="hud-table">
+                    <tbody>
+                        {% for event in recent_events %}
+                        <tr>
+                            <td>
+                                <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
+                                    <span style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text);">{{ event.event_type }}</span>
+                                    <span style="font-family: 'JetBrains Mono', monospace; font-size: 0.6rem; color: var(--text-tertiary);">{{ event.timestamp|slice:"11:19" }}</span>
+                                </div>
+                                <div style="display: flex; justify-content: space-between; align-items: center;">
+                                    <a href="{% url 'events' %}?q={{ event.source_ip }}" class="pivot-link">{{ event.source_ip }}</a>
+                                    <span class="sev-badge sev-{{ event.severity }}">{{ event.severity|upper }}</span>
+                                </div>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td style="text-align: center; color: var(--text-tertiary); padding: 40px 0;">No active telemetry</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div style="padding: 8px; border-top: 1px solid var(--border); text-align: center;">
+                <a href="{% url 'events' %}" class="pivot-link" style="font-size: 0.65rem; text-transform: uppercase;">Open Explorer &rarr;</a>
+            </div>
+        </div>
+
+        <!-- System Status Strip (Bottom Left) -->
+        <div class="pane" style="background: rgba(5, 5, 5, 0.85); backdrop-filter: blur(10px); pointer-events: auto; padding: 10px; flex-shrink: 0;">
+            <div style="display: flex; justify-content: space-between; font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; margin-bottom: 6px;">
+                <span style="color: var(--text-tertiary);">ES Cluster</span>
+                <span style="color: {% if es_connected %}var(--green){% else %}var(--red){% endif %};">{% if es_connected %}ONLINE{% else %}OFFLINE{% endif %}</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; font-family: 'JetBrains Mono', monospace; font-size: 0.65rem;">
+                <span style="color: var(--text-tertiary);">Detection Engine</span>
+                <span style="color: var(--green);">ACTIVE</span>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- HUD Overlay Right: Triage Queue -->
+    <div style="position: absolute; top: 16px; right: 16px; bottom: 16px; width: 340px; z-index: 10; display: flex; flex-direction: column; gap: 16px; pointer-events: none;">
+        
+        <!-- Critical Alerts -->
+        <div class="pane" style="flex: 1; background: rgba(5, 5, 5, 0.85); backdrop-filter: blur(10px); pointer-events: auto; border-color: rgba(255, 51, 51, 0.2);">
+            <div class="pane-header" style="background: rgba(255, 51, 51, 0.05); border-color: rgba(255, 51, 51, 0.2);">
+                <span><i class="fas fa-exclamation-triangle" style="color: var(--red);"></i> Critical Alerts</span>
+                <span style="color: var(--red); font-weight: 600;">{{ critical_alert_count }}</span>
+            </div>
+            <div class="pane-body" style="padding: 0;">
+                <table class="hud-table">
+                    <tbody>
+                        {% for alert in critical_alerts %}
+                        <tr style="cursor: pointer;" onclick="window.location='{% url 'alert_detail' alert.id %}'">
+                            <td>
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                                    <span style="color: var(--red); font-family: 'JetBrains Mono', monospace; font-size: 0.65rem;">#{{ alert.id }}</span>
+                                    <span style="font-family: 'JetBrains Mono', monospace; font-size: 0.6rem; color: var(--text-tertiary);">{{ alert.timestamp|slice:"11:16" }}</span>
+                                </div>
+                                <div style="color: var(--text); font-size: 0.75rem; margin-bottom: 2px;">{{ alert.get_alert_type_display }}</div>
+                                <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-secondary);">{{ alert.source_ip }}</div>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td style="text-align: center; color: var(--text-tertiary); padding: 40px 0;"><i class="fas fa-check" style="color: var(--green); margin-right: 4px;"></i> Queue clear</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Active Incidents -->
+        <div class="pane" style="flex: 1; background: rgba(5, 5, 5, 0.85); backdrop-filter: blur(10px); pointer-events: auto;">
+            <div class="pane-header">
+                <span><i class="fas fa-folder-open"></i> Active Incidents</span>
+                <span>{{ open_incident_count }}</span>
+            </div>
+            <div class="pane-body" style="padding: 0;">
+                <table class="hud-table">
+                    <tbody>
+                        {% for incident in active_incidents %}
+                        <tr style="cursor: pointer;" onclick="window.location='{% url 'incident_detail' incident.id %}'">
+                            <td>
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                                    <span style="color: var(--blue); font-family: 'JetBrains Mono', monospace; font-size: 0.65rem;">INC-{{ incident.id }}</span>
+                                    <span style="font-family: 'JetBrains Mono', monospace; font-size: 0.6rem; border: 1px solid var(--border); padding: 1px 4px; color: var(--text-secondary);">{{ incident.get_status_display|upper }}</span>
+                                </div>
+                                <div style="color: var(--text); font-size: 0.75rem;">{{ incident.title }}</div>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td style="text-align: center; color: var(--text-tertiary); padding: 40px 0;">No open incidents</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Bottom Center Legend -->
+    <div style="position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 10; display: flex; gap: 24px; align-items: center; pointer-events: auto; background: rgba(5, 5, 5, 0.9); border: 1px solid var(--border); padding: 8px 20px; backdrop-filter: blur(10px); box-shadow: 0 4px 12px rgba(0,0,0,0.5);">
+        <div style="display: flex; gap: 16px; font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; text-transform: uppercase;">
+            <div style="display: flex; align-items: center; gap: 6px; color: var(--text-secondary);">
+                <div style="width: 8px; height: 8px; background: var(--red);"></div> CRITICAL
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px; color: var(--text-secondary);">
+                <div style="width: 8px; height: 8px; background: var(--yellow);"></div> HIGH
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px; color: var(--text-secondary);">
+                <div style="width: 8px; height: 8px; background: var(--orange);"></div> MEDIUM
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px; color: var(--text-secondary);">
+                <div style="width: 8px; height: 8px; background: var(--green);"></div> LOW
+            </div>
+        </div>
+        <div style="width: 1px; height: 16px; background: var(--border);"></div>
+        <div style="display: flex; gap: 16px; font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-secondary);">
+            <span>ELASTIC EVENTS: <strong style="color: var(--text); font-weight: 500;">{{ event_count|default:"0" }}</strong></span>
+            <span>ACTIVE ALERTS: <strong style="color: var(--text); font-weight: 500;">{{ alert_count|default:"0" }}</strong></span>
+        </div>
+    </div>
+
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const rawData = JSON.parse('{{ graph_data_json|escapejs }}');
+        
+        // Define node styles based on groups
+        const options = {
+            nodes: {
+                shape: 'dot',
+                size: 16,
+                font: {
+                    color: '#ffffff',
+                    face: '"JetBrains Mono", monospace',
+                    size: 10,
+                    strokeWidth: 0,
+                    align: 'center'
+                },
+                borderWidth: 2
+            },
+            edges: {
+                width: 2,
+                smooth: {
+                    type: 'continuous'
+                },
+                arrows: {
+                    to: { enabled: true, scaleFactor: 0.5 }
+                },
+                font: {
+                    color: '#a3a3a3',
+                    face: '"JetBrains Mono", monospace',
+                    size: 9,
+                    strokeWidth: 0,
+                    align: 'top'
+                }
+            },
+            groups: {
+                infrastructure: {
+                    color: { background: '#050505', border: '#525252', highlight: { background: '#333', border: '#fff' } },
+                    shape: 'box',
+                    font: { size: 10, color: '#a3a3a3' }
+                },
+                security: {
+                    color: { background: '#050505', border: '#bb00ff', highlight: { background: '#bb00ff', border: '#fff' } },
+                    shape: 'triangle',
+                    size: 16,
+                    font: { size: 10, color: '#bb00ff' }
+                },
+                internal: {
+                    color: { background: '#050505', border: '#0088ff', highlight: { background: '#0088ff', border: '#ffffff' } },
+                    shape: 'hexagon',
+                    size: 20,
+                    font: { size: 10, color: '#0088ff' }
+                },
+                database: {
+                    color: { background: '#050505', border: '#ffcc00', highlight: { background: '#ffcc00', border: '#ffffff' } },
+                    shape: 'database',
+                    size: 20,
+                    font: { size: 10, color: '#ffcc00' }
+                },
+                attacker: {
+                    color: { background: '#050505', border: '#333333', highlight: { background: '#333', border: '#fff' } },
+                    shape: 'dot',
+                    size: 10,
+                    font: { size: 8, color: '#525252' }
+                }
+            },
+            physics: {
+                forceAtlas2Based: {
+                    gravitationalConstant: -50,
+                    centralGravity: 0.005,
+                    springLength: 150,
+                    springConstant: 0.08
+                },
+                maxVelocity: 50,
+                solver: 'forceAtlas2Based',
+                timestep: 0.35,
+                stabilization: { iterations: 150 }
+            },
+            interaction: {
+                hover: true,
+                tooltipDelay: 200,
+            }
+        };
+
+        const container = document.getElementById('networkTopologyCanvas');
+        const data = {
+            nodes: new vis.DataSet(rawData.nodes),
+            edges: new vis.DataSet(rawData.edges)
+        };
+        const network = new vis.Network(container, data, options);
+    });
+</script>
+<style>
+    /* Remove default outline from vis.js canvas */
+    .vis-network:focus { outline: none; }
+</style>
+{% endblock %}

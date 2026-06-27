@@ -1,0 +1,77 @@
+{% extends 'base.html' %}
+{% block nav_incidents %}active{% endblock %}
+{% block breadcrumbs %}
+<span class="breadcrumb-active">Active Incidents</span>
+{% endblock %}
+{% block page_title %}Incident Dossiers{% endblock %}
+
+{% block workspace %}
+<main class="workspace-flush">
+    <div class="pane" style="flex: 1; border: none;">
+        
+        <!-- HUD Header -->
+        <div class="pane-header" style="display: flex; flex-direction: column; gap: 12px; padding: 12px 16px;">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <i class="fas fa-folder-open" style="color: var(--blue);"></i> <span>Incident Case Files</span>
+                    <span style="color: var(--text-tertiary); margin-left: 12px;">[{{ incidents|length }} active items]</span>
+                </div>
+                
+                <!-- Quick Stats -->
+                <div style="display: flex; gap: 16px; font-family: 'JetBrains Mono', monospace; font-size: 0.65rem;">
+                    <span style="color: var(--text-secondary);">TOTAL: <span style="color: var(--text);">{{ incidents|length }}</span></span>
+                    <span style="color: var(--text-secondary);">OPEN: <span style="color: var(--red);">{{ open_count }}</span></span>
+                    <span style="color: var(--text-secondary);">IN PROGRESS: <span style="color: var(--orange);">{{ in_progress_count }}</span></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Table Body -->
+        <div class="pane-body" style="padding: 0;">
+            <table class="hud-table">
+                <thead>
+                    <tr>
+                        <th style="width: 80px; padding-left: 16px;">Case ID</th>
+                        <th>Title</th>
+                        <th>Severity</th>
+                        <th>Status</th>
+                        <th>Lead Investigator</th>
+                        <th>Alerts</th>
+                        <th style="padding-right: 16px;">Created</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for incident in incidents %}
+                    <tr style="cursor: pointer;" onclick="window.location='{% url 'incident_detail' incident.id %}'">
+                        <td style="font-family: 'JetBrains Mono', monospace; padding-left: 16px;">
+                            <a href="{% url 'incident_detail' incident.id %}" class="pivot-link" onclick="event.stopPropagation()">INC-{{ incident.id }}</a>
+                        </td>
+                        <td style="font-weight: 500; color: var(--text);">{{ incident.title }}</td>
+                        <td><span class="sev-badge sev-{{ incident.severity }}">{{ incident.severity|upper }}</span></td>
+                        <td>
+                            <span style="font-family: 'JetBrains Mono', monospace; font-size: 0.6rem; border: 1px solid var(--border); padding: 2px 6px; color: var(--text-secondary); text-transform: uppercase;">
+                                {{ incident.get_status_display }}
+                            </span>
+                        </td>
+                        <td style="font-size: 0.75rem; color: var(--text-secondary);">
+                            {% if incident.assigned_to %}<i class="fas fa-user-circle me-1" style="color: var(--blue);"></i>{{ incident.assigned_to.full_name }}{% else %}<span style="color: var(--text-tertiary);">Unassigned</span>{% endif %}
+                        </td>
+                        <td style="font-family: 'JetBrains Mono', monospace; color: var(--text-secondary);">{{ incident.alert_count }}</td>
+                        <td style="font-family: 'JetBrains Mono', monospace; color: var(--text-tertiary); font-size: 0.72rem; padding-right: 16px;">
+                            {{ incident.created_at|date:"Y-m-d H:i" }}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" style="text-align: center; color: var(--text-tertiary); padding: 40px 0;">
+                            <i class="fas fa-folder-open mb-2" style="display: block; font-size: 1.2rem;"></i>
+                            No active incident cases
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</main>
+{% endblock %}

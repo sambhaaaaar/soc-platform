@@ -1,0 +1,106 @@
+{% extends 'base.html' %}
+{% block nav_alerts %}active{% endblock %}
+{% block breadcrumbs %}
+<span class="breadcrumb-active">Alerts Queue</span>
+{% endblock %}
+{% block page_title %}Alerts{% endblock %}
+
+{% block workspace %}
+<main class="workspace-flush">
+    <div class="pane" style="flex: 1; border: none;">
+        
+        <!-- HUD Header -->
+        <div class="pane-header" style="display: flex; flex-direction: column; gap: 12px; padding: 12px 16px;">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <i class="fas fa-exclamation-triangle" style="color: var(--yellow);"></i> <span>Active Alerts Queue</span>
+                    <span style="color: var(--text-tertiary); margin-left: 12px;">[{{ alerts|length }} active items]</span>
+                </div>
+                
+                <!-- Quick Stats -->
+                <div style="display: flex; gap: 16px; font-family: 'JetBrains Mono', monospace; font-size: 0.65rem;">
+                    <span style="color: var(--text-secondary);">TOTAL: <span style="color: var(--text);">{{ total }}</span></span>
+                    <span style="color: var(--text-secondary);">CRITICAL: <span style="color: var(--red);">{{ critical_count }}</span></span>
+                    <span style="color: var(--text-secondary);">NEW: <span style="color: var(--yellow);">{{ new_count }}</span></span>
+                </div>
+            </div>
+
+            <!-- Filters -->
+            <div style="display: flex; gap: 16px; align-items: center; flex-wrap: wrap;">
+                <div style="display: flex; align-items: center; gap: 4px;">
+                    <span style="font-size: 0.65rem; color: var(--text-tertiary); text-transform: uppercase; margin-right: 4px;">Severity:</span>
+                    <a href="{% url 'alerts_list' %}{% if selected_status %}?status={{ selected_status }}{% endif %}" class="hud-btn {% if not selected_severity %}primary{% endif %}">ALL</a>
+                    <a href="{% url 'alerts_list' %}?severity=critical{% if selected_status %}&status={{ selected_status }}{% endif %}" class="hud-btn {% if selected_severity == 'critical' %}primary{% endif %}">CRIT</a>
+                    <a href="{% url 'alerts_list' %}?severity=high{% if selected_status %}&status={{ selected_status }}{% endif %}" class="hud-btn {% if selected_severity == 'high' %}primary{% endif %}">HIGH</a>
+                    <a href="{% url 'alerts_list' %}?severity=medium{% if selected_status %}&status={{ selected_status }}{% endif %}" class="hud-btn {% if selected_severity == 'medium' %}primary{% endif %}">MED</a>
+                    <a href="{% url 'alerts_list' %}?severity=low{% if selected_status %}&status={{ selected_status }}{% endif %}" class="hud-btn {% if selected_severity == 'low' %}primary{% endif %}">LOW</a>
+                </div>
+
+                <div style="width: 1px; height: 16px; background: var(--border);"></div>
+
+                <div style="display: flex; align-items: center; gap: 4px;">
+                    <span style="font-size: 0.65rem; color: var(--text-tertiary); text-transform: uppercase; margin-right: 4px;">Status:</span>
+                    <a href="{% url 'alerts_list' %}{% if selected_severity %}?severity={{ selected_severity }}{% endif %}" class="hud-btn {% if not selected_status %}primary{% endif %}">ALL</a>
+                    <a href="{% url 'alerts_list' %}?status=new{% if selected_severity %}&severity={{ selected_severity }}{% endif %}" class="hud-btn {% if selected_status == 'new' %}primary{% endif %}">NEW</a>
+                    <a href="{% url 'alerts_list' %}?status=investigating{% if selected_severity %}&severity={{ selected_severity }}{% endif %}" class="hud-btn {% if selected_status == 'investigating' %}primary{% endif %}">INV</a>
+                    <a href="{% url 'alerts_list' %}?status=resolved{% if selected_severity %}&severity={{ selected_severity }}{% endif %}" class="hud-btn {% if selected_status == 'resolved' %}primary{% endif %}">RES</a>
+                </div>
+
+                {% if selected_severity or selected_status %}
+                <a href="{% url 'alerts_list' %}" class="hud-btn" style="margin-left: auto; color: var(--red); border-color: rgba(255,0,0,0.3);"><i class="fas fa-times me-1"></i> Clear</a>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Table Body -->
+        <div class="pane-body" style="padding: 0;">
+            <table class="hud-table">
+                <thead>
+                    <tr>
+                        <th style="width: 70px; padding-left: 16px;">ID</th>
+                        <th>Type</th>
+                        <th>Severity</th>
+                        <th>Status</th>
+                        <th>Source IP</th>
+                        <th>Dest IP</th>
+                        <th>Count</th>
+                        <th style="padding-right: 16px;">Time</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for alert in alerts %}
+                    <tr style="cursor: pointer;" onclick="window.location='{% url 'alert_detail' alert.id %}'">
+                        <td style="font-family: 'JetBrains Mono', monospace; padding-left: 16px;">
+                            <a href="{% url 'alert_detail' alert.id %}" class="pivot-link" onclick="event.stopPropagation()">#{{ alert.id }}</a>
+                        </td>
+                        <td style="font-weight: 500; color: var(--text);">{{ alert.get_alert_type_display }}</td>
+                        <td><span class="sev-badge sev-{{ alert.severity }}">{{ alert.severity|upper }}</span></td>
+                        <td>
+                            <span style="font-family: 'JetBrains Mono', monospace; font-size: 0.6rem; border: 1px solid var(--border); padding: 2px 6px; color: var(--text-secondary); text-transform: uppercase;">
+                                {{ alert.get_status_display }}
+                            </span>
+                        </td>
+                        <td>
+                            <a href="{% url 'events' %}?q={{ alert.source_ip }}" class="pivot-link" onclick="event.stopPropagation()">{{ alert.source_ip }}</a>
+                        </td>
+                        <td>
+                            <a href="{% url 'events' %}?q={{ alert.destination_ip }}" class="pivot-link" onclick="event.stopPropagation()" style="color: var(--text-tertiary);">{{ alert.destination_ip }}</a>
+                        </td>
+                        <td style="font-family: 'JetBrains Mono', monospace; color: var(--text-secondary);">{{ alert.occurrence_count }}×</td>
+                        <td style="font-family: 'JetBrains Mono', monospace; color: var(--text-tertiary); font-size: 0.72rem; padding-right: 16px;">
+                            {{ alert.timestamp|date:"Y-m-d H:i:s" }}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="8" style="text-align: center; color: var(--text-tertiary); padding: 40px 0;">
+                            No alerts match current filters
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</main>
+{% endblock %}

@@ -1,0 +1,276 @@
+{% extends 'base.html' %}
+{% block nav_incidents %}active{% endblock %}
+{% block breadcrumbs %}
+<a href="{% url 'incident_list' %}">Incidents</a>
+<i class="fas fa-chevron-right" style="font-size: 0.5rem; color: var(--text-tertiary);"></i>
+<span class="breadcrumb-active">INC-{{ incident.id }}</span>
+{% endblock %}
+{% block page_title %}Incident Dossier{% endblock %}
+
+{% block workspace %}
+<style>
+    /* Custom Timeline CSS for HUD */
+    .timeline {
+        position: relative;
+        padding-left: 16px;
+        margin-left: 8px;
+        border-left: 1px solid var(--border);
+    }
+    .timeline-item {
+        position: relative;
+        margin-bottom: 20px;
+    }
+    .timeline-item:last-child { margin-bottom: 0; }
+    
+    .timeline-icon {
+        position: absolute;
+        left: -22px;
+        top: 0;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        width: 12px;
+        height: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.45rem;
+        z-index: 2;
+    }
+    
+    .timeline-content {
+        background: var(--surface-raised);
+        border: 1px solid var(--border);
+        padding: 8px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+</style>
+
+<main class="workspace-flush" style="display: flex; gap: 16px; padding: 16px;">
+    
+    <!-- LEFT PANE: Details & Timeline -->
+    <div class="pane" style="flex: 2; height: 100%;">
+        <div class="pane-header">
+            <span><i class="fas fa-folder-open" style="color: var(--blue);"></i> Case File: {{ incident.title }}</span>
+            <span class="sev-badge sev-{{ incident.severity }}">{{ incident.severity|upper }}</span>
+        </div>
+        <div class="pane-body" style="display: flex; flex-direction: column; gap: 16px; padding: 16px;">
+            
+            <!-- Metadata Grid -->
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                <div>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary); margin-bottom: 4px;">CASE INITIATED</div>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.75rem;">{{ incident.created_at|date:"Y-m-d H:i:s" }}</div>
+                </div>
+                <div>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary); margin-bottom: 4px;">LAST UPDATE</div>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.75rem;">{{ incident.updated_at|date:"Y-m-d H:i:s" }}</div>
+                </div>
+            </div>
+
+            <!-- Scope -->
+            <div>
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary); margin-bottom: 4px;">SCOPE & DESCRIPTION</div>
+                <div style="background: var(--surface-raised); border: 1px solid var(--border); padding: 8px 12px; font-size: 0.75rem; color: var(--text-secondary); line-height: 1.5;">
+                    {{ incident.description|linebreaksbr }}
+                </div>
+            </div>
+
+            <!-- Linked Alerts Table -->
+            <div>
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary); margin-bottom: 4px; display: flex; justify-content: space-between;">
+                    <span>AGGREGATED ALERTS</span>
+                    <span>[{{ alerts|length }} linked items]</span>
+                </div>
+                <div style="border: 1px solid var(--border); overflow: hidden;">
+                    <table class="hud-table">
+                        <thead>
+                            <tr>
+                                <th style="padding-left: 12px;">ID</th>
+                                <th>Type</th>
+                                <th>Severity</th>
+                                <th>Source IP</th>
+                                <th>Count</th>
+                                <th style="padding-right: 12px;">Time</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for alert in alerts %}
+                            <tr style="cursor: pointer;" onclick="window.location='{% url 'alert_detail' alert.id %}'">
+                                <td style="font-family: 'JetBrains Mono', monospace; padding-left: 12px;">
+                                    <a href="{% url 'alert_detail' alert.id %}" class="pivot-link" onclick="event.stopPropagation()">#{{ alert.id }}</a>
+                                </td>
+                                <td>{{ alert.get_alert_type_display }}</td>
+                                <td><span class="sev-badge sev-{{ alert.severity }}">{{ alert.severity|upper }}</span></td>
+                                <td>
+                                    <a href="{% url 'events' %}?q={{ alert.source_ip }}" class="pivot-link" onclick="event.stopPropagation()">{{ alert.source_ip }}</a>
+                                </td>
+                                <td style="font-family: 'JetBrains Mono', monospace; color: var(--text-secondary);">{{ alert.occurrence_count }}×</td>
+                                <td style="font-family: 'JetBrains Mono', monospace; color: var(--text-tertiary); font-size: 0.7rem; padding-right: 12px;">{{ alert.timestamp|date:"M d, H:i" }}</td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="6" style="text-align: center; color: var(--text-tertiary); padding: 20px 0;">No aggregated alerts</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Master Timeline -->
+            <div style="flex: 1; display: flex; flex-direction: column;">
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary); margin-bottom: 8px;">MASTER TIMELINE</div>
+                <div class="timeline" id="case-timeline-container" style="flex: 1; overflow-y: auto;">
+                    <!-- JS injects here -->
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- RIGHT PANE: Management -->
+    <div style="flex: 1; display: flex; flex-direction: column; gap: 16px;">
+        
+        <!-- Action Box -->
+        <div class="pane">
+            <div class="pane-header"><span><i class="fas fa-tasks"></i> Case Management</span></div>
+            <div class="pane-body" style="display: flex; flex-direction: column; gap: 16px; padding: 16px;">
+                
+                <!-- Status -->
+                <div>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary); margin-bottom: 8px;">WORKFLOW STATUS</div>
+                    <form method="POST" action="{% url 'update_incident_status' incident.id %}">
+                        {% csrf_token %}
+                        <div style="display: flex; flex-direction: column; gap: 4px;">
+                            <button type="submit" name="status" value="open" class="hud-btn {% if incident.status == 'open' %}primary{% endif %}" style="justify-content: flex-start;">
+                                <i class="fas fa-door-open" style="width: 16px; color: {% if incident.status == 'open' %}var(--blue){% else %}var(--text-tertiary){% endif %};"></i> OPEN
+                            </button>
+                            <button type="submit" name="status" value="in_progress" class="hud-btn {% if incident.status == 'in_progress' %}primary{% endif %}" style="justify-content: flex-start;">
+                                <i class="fas fa-spinner" style="width: 16px; color: {% if incident.status == 'in_progress' %}var(--blue){% else %}var(--text-tertiary){% endif %};"></i> TRIAGE
+                            </button>
+                            <button type="submit" name="status" value="contained" class="hud-btn {% if incident.status == 'contained' %}primary{% endif %}" style="justify-content: flex-start;">
+                                <i class="fas fa-box" style="width: 16px; color: {% if incident.status == 'contained' %}var(--blue){% else %}var(--text-tertiary){% endif %};"></i> CONTAINED
+                            </button>
+                            <button type="submit" name="status" value="resolved" class="hud-btn {% if incident.status == 'resolved' %}primary{% endif %}" style="justify-content: flex-start;">
+                                <i class="fas fa-check-circle" style="width: 16px; color: {% if incident.status == 'resolved' %}var(--blue){% else %}var(--text-tertiary){% endif %};"></i> RESOLVED
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Assignment -->
+                <div>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary); margin-bottom: 8px;">ASSIGNED LEAD</div>
+                    <div style="border: 1px solid var(--border); padding: 8px 12px; font-size: 0.75rem; background: var(--bg);">
+                        {% if incident.assigned_to %}
+                            <i class="fas fa-user-circle me-2" style="color: var(--blue);"></i>{{ incident.assigned_to.full_name }}
+                        {% else %}
+                            <span style="color: var(--text-tertiary);">[Unassigned]</span>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Active Response -->
+                <div style="margin-top: 8px; border-top: 1px dashed var(--border); padding-top: 16px;">
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--red); margin-bottom: 8px; font-weight: 600;"><i class="fas fa-shield-alt"></i> ACTIVE RESPONSE (SOAR)</div>
+                    <form method="POST" action="{% url 'block_incident_ip' incident.id %}">
+                        {% csrf_token %}
+                        <div style="display: flex; gap: 8px;">
+                            <select name="target_ip" class="hud-btn" style="flex: 1; padding: 4px; background: var(--bg); color: var(--text);" required>
+                                <option value="">Select Target IP...</option>
+                                {% for alert in alerts %}
+                                    {% if alert.source_ip %}
+                                        <option value="{{ alert.source_ip }}">{{ alert.source_ip }}</option>
+                                    {% endif %}
+                                {% endfor %}
+                            </select>
+                            <button type="submit" class="hud-btn" style="border-color: rgba(255, 51, 51, 0.5); color: var(--red);">
+                                <i class="fas fa-ban"></i> BLOCK
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+            </div>
+        </div>
+
+    </div>
+
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const timelineEvents = [];
+        
+        timelineEvents.push({
+            type: 'creation',
+            timestamp: new Date('{{ incident.created_at|date:"c" }}'),
+            title: 'CASE INITIATED',
+            user: 'System',
+            description: '{{ incident.description|escapejs }}'
+        });
+        
+        {% for alert in alerts %}
+        timelineEvents.push({
+            type: 'alert',
+            timestamp: new Date('{{ alert.timestamp|date:"c" }}'),
+            title: 'ALERT AGGREGATED: {{ alert.get_alert_type_display|escapejs }}',
+            user: 'Engine',
+            description: 'Alert #{{ alert.id }} ({{ alert.severity|upper }}). Source: {{ alert.source_ip }}'
+        });
+        
+        {% for note in alert.notes.all %}
+        timelineEvents.push({
+            type: 'note',
+            timestamp: new Date('{{ note.timestamp|date:"c" }}'),
+            title: 'JOURNAL ENTRY: Alert #{{ alert.id }}',
+            user: '{{ note.user.username|escapejs }}',
+            description: '{{ note.content|escapejs }}'
+        });
+        {% endfor %}
+        {% endfor %}
+        
+        timelineEvents.sort((a, b) => b.timestamp - a.timestamp);
+        
+        const container = document.getElementById('case-timeline-container');
+        if (timelineEvents.length === 0) {
+            container.innerHTML = '<div style="color: var(--text-tertiary); text-align: center; font-size: 0.72rem;">No entries</div>';
+        } else {
+            timelineEvents.forEach(evt => {
+                const item = document.createElement('div');
+                item.className = 'timeline-item';
+                
+                let iconColor = 'var(--blue)';
+                
+                if (evt.type === 'creation') { iconColor = 'var(--text-tertiary)'; }
+                if (evt.type === 'alert') { iconColor = 'var(--yellow)'; }
+                if (evt.type === 'note') { iconColor = 'var(--blue)'; }
+                
+                const timeOpts = { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
+                const timeStr = evt.timestamp.toLocaleDateString('en-US', timeOpts);
+                
+                item.innerHTML = `
+                    <div class="timeline-icon"><div style="width: 4px; height: 4px; background: ${iconColor}; border-radius: 50%;"></div></div>
+                    <div class="timeline-content">
+                        <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+                            <span style="font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 0.65rem; color: ${iconColor};">${evt.title}</span>
+                            <span style="font-family: 'JetBrains Mono', monospace; font-size: 0.6rem; color: var(--text-tertiary);">${timeStr}</span>
+                        </div>
+                        <div style="font-size: 0.75rem; color: var(--text-secondary); line-height: 1.4;">
+                            ${evt.description}
+                        </div>
+                        <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.6rem; color: var(--text-tertiary); margin-top: 4px;">
+                            OP: [${evt.user}]
+                        </div>
+                    </div>
+                `;
+                container.appendChild(item);
+            });
+        }
+    });
+</script>
+{% endblock %}

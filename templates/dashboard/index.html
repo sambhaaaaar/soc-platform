@@ -1,0 +1,314 @@
+{% extends 'base.html' %}
+{% block nav_monitoring %}active{% endblock %}
+{% block breadcrumbs %}
+<i class="fas fa-chevron-right breadcrumb-separator"></i>
+<a href="{% url 'dashboard' %}" class="breadcrumb-item">Home</a>
+<i class="fas fa-chevron-right breadcrumb-separator"></i>
+<span class="breadcrumb-active">Monitoring Overview</span>
+{% endblock %}
+{% block page_title %}Monitoring Overview{% endblock %}
+{% block page_subtitle %}Security telemetry and operational metrics{% endblock %}
+
+{% block header_actions %}
+<span style="color: #484f58; font-size: 0.85rem;" id="live-clock"></span>
+{% endblock %}
+
+{% block content %}
+
+<!-- Workspace Toolbar / Filter Bar -->
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4 p-2" style="background-color: var(--surface-color); border: 1px solid var(--border-color); border-radius: var(--radius-md);">
+    <div class="d-flex align-items-center gap-2 flex-grow-1" style="max-width: 600px;">
+        <span class="status-badge" style="background-color: rgba(56, 139, 253, 0.08); border-color: rgba(56, 139, 253, 0.15); color: var(--accent-blue); font-weight: 600;">KQL</span>
+        <div class="position-relative flex-grow-1">
+            <i class="fas fa-filter text-muted position-absolute" style="left: 12px; top: 50%; transform: translateY(-50%); font-size: 0.75rem;"></i>
+            <input type="text" class="form-control form-control-sm" placeholder="e.g. event_type: 'Brute Force' and severity: 'critical'" style="background-color: rgba(7, 10, 19, 0.4); border: 1px solid var(--border-color); color: var(--text-main); font-size: 0.8rem; padding-left: 32px; border-radius: var(--radius-sm);">
+        </div>
+        <button class="btn btn-sm btn-outline-secondary" style="border-color: var(--border-color); font-size: 0.75rem; color: var(--text-main); background-color: rgba(255, 255, 255, 0.02); height: 31px;"><i class="fas fa-search me-1"></i>Search</button>
+    </div>
+    
+    <div class="d-flex align-items-center gap-2">
+        <div class="dropdown">
+            <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" id="timePickerBtn" data-bs-toggle="dropdown" aria-expanded="false" style="border-color: var(--border-color); font-size: 0.75rem; color: var(--text-main); background-color: rgba(255, 255, 255, 0.02); height: 31px;">
+                <i class="far fa-clock me-1 text-muted"></i> Last 24 Hours
+            </button>
+            <ul class="dropdown-menu dropdown-menu-dark dropdown-menu-end" aria-labelledby="timePickerBtn" style="background-color: var(--surface-color); border-color: var(--border-color); font-size: 0.78rem;">
+                <li><a class="dropdown-item" href="#">Last 15 minutes</a></li>
+                <li><a class="dropdown-item" href="#">Last 1 hour</a></li>
+                <li><a class="dropdown-item active" href="#">Last 24 hours</a></li>
+                <li><a class="dropdown-item" href="#">Last 7 days</a></li>
+                <li><hr class="dropdown-divider" style="border-color: var(--border-color);"></li>
+                <li><a class="dropdown-item" href="#"><i class="fas fa-calendar-alt me-1 text-muted"></i> Custom Range...</a></li>
+            </ul>
+        </div>
+        <div class="dropdown">
+            <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" id="refreshSelectBtn" data-bs-toggle="dropdown" aria-expanded="false" style="border-color: var(--border-color); font-size: 0.75rem; color: var(--text-main); background-color: rgba(255, 255, 255, 0.02); height: 31px;">
+                <i class="fas fa-sync-alt me-1 text-muted"></i> Auto-refresh: 30s
+            </button>
+            <ul class="dropdown-menu dropdown-menu-dark dropdown-menu-end" aria-labelledby="refreshSelectBtn" style="background-color: var(--surface-color); border-color: var(--border-color); font-size: 0.78rem;">
+                <li><a class="dropdown-item" href="#" onclick="updateRefresh(10)">Every 10s</a></li>
+                <li><a class="dropdown-item" href="#" onclick="updateRefresh(30)">Every 30s</a></li>
+                <li><a class="dropdown-item" href="#" onclick="updateRefresh(60)">Every 1m</a></li>
+                <li><hr class="dropdown-divider" style="border-color: var(--border-color);"></li>
+                <li><a class="dropdown-item text-danger" href="#" onclick="updateRefresh(0)"><i class="fas fa-power-off me-1"></i> Turn Off</a></li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+<!-- Stat Cards Grid -->
+<div class="row g-3 mb-4">
+    <div class="col-md-2 col-sm-6">
+        <div class="stat-card" style="--card-color: var(--accent-blue);">
+            <div class="stat-label">TOTAL ALERTS</div>
+            <div class="stat-number">{{ total_alerts }}</div>
+            <div class="stat-footer"><i class="fas fa-bell me-1"></i>All time</div>
+        </div>
+    </div>
+    <div class="col-md-2 col-sm-6">
+        <div class="stat-card" style="--card-color: var(--accent-red);">
+            <div class="stat-label">CRITICAL</div>
+            <div class="stat-number" style="color: var(--accent-red);">{{ critical_alerts }}</div>
+            <div class="stat-footer"><i class="fas fa-exclamation-circle me-1"></i>Immediate</div>
+        </div>
+    </div>
+    <div class="col-md-2 col-sm-6">
+        <div class="stat-card" style="--card-color: var(--accent-yellow);">
+            <div class="stat-label">HIGH SEVERITY</div>
+            <div class="stat-number" style="color: var(--accent-yellow);">{{ high_alerts }}</div>
+            <div class="stat-footer"><i class="fas fa-arrow-up me-1"></i>Attention</div>
+        </div>
+    </div>
+    <div class="col-md-2 col-sm-6">
+        <div class="stat-card" style="--card-color: var(--accent-blue);">
+            <div class="stat-label">NEW ALERTS</div>
+            <div class="stat-number" style="color: var(--accent-blue);">{{ new_alerts }}</div>
+            <div class="stat-footer"><i class="fas fa-clock me-1"></i>Unreviewed</div>
+        </div>
+    </div>
+    <div class="col-md-2 col-sm-6">
+        <div class="stat-card" style="--card-color: var(--accent-green);">
+            <div class="stat-label">ES EVENTS</div>
+            <div class="stat-number" style="color: var(--accent-green);">{{ es_events_total }}</div>
+            <div class="stat-footer"><i class="fas fa-database me-1"></i>Indexed</div>
+        </div>
+    </div>
+    <div class="col-md-2 col-sm-6">
+        <div class="stat-card" style="--card-color: {% if es_connected %}var(--accent-green){% else %}var(--accent-red){% endif %};">
+            <div class="stat-label">AGENT STATUS</div>
+            <div class="stat-number" style="color: {% if es_connected %}var(--accent-green){% else %}var(--accent-red){% endif %}; font-size: 1.25rem;">
+                {% if es_connected %}
+                <span class="pulse-dot d-inline-block align-middle me-2"></span>LIVE
+                {% else %}
+                OFFLINE
+                {% endif %}
+            </div>
+            <div class="stat-footer"><i class="fas fa-plug me-1"></i>{% if es_connected %}Collecting{% else %}Check Elastic{% endif %}</div>
+        </div>
+    </div>
+</div>
+
+<!-- Charts Grid -->
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="chart-card">
+            <div class="chart-title">
+                <i class="fas fa-chart-pie text-primary"></i> Alerts by Severity
+            </div>
+            <div style="position: relative; height: 200px;">
+                <canvas id="severityChart"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="chart-card">
+            <div class="chart-title">
+                <i class="fas fa-chart-bar text-primary"></i> Alerts by Type
+            </div>
+            <div style="position: relative; height: 200px;">
+                <canvas id="typeChart"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="chart-card">
+            <div class="chart-title">
+                <i class="fas fa-chart-line text-primary"></i> Threat Trend (24h)
+            </div>
+            <div style="position: relative; height: 200px;">
+                <canvas id="trendChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Live Elasticsearch Table -->
+<div class="data-table">
+    <div class="data-table-header">
+        <div style="font-size: 0.82rem; font-weight: 600; color: var(--text-main); display: flex; align-items: center; gap: 8px;">
+            <i class="fas fa-stream text-primary"></i> Recent Elasticsearch Events
+        </div>
+        <div class="d-flex align-items-center gap-3">
+            <a href="/events/" style="color: var(--accent-blue); font-size: 0.75rem; text-decoration: none; font-weight: 500;">
+                View Live Events <i class="fas fa-arrow-right ms-1"></i>
+            </a>
+            <span style="color: var(--text-muted); font-size: 0.72rem; display: flex; align-items: center; gap: 6px; font-family: 'JetBrains Mono', monospace;" id="refresh-timer">
+                <i class="fas fa-sync-alt"></i> 30s
+            </span>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table>
+            <thead>
+                <tr>
+                    <th>TIME</th>
+                    <th>TYPE</th>
+                    <th>SEVERITY</th>
+                    <th>STATUS</th>
+                    <th>SOURCE IP</th>
+                    <th>HOST</th>
+                    <th>DESCRIPTION</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for event in recent_es_events %}
+                <tr>
+                    <td style="color: var(--text-muted); font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; white-space: nowrap;">
+                        {{ event.timestamp|slice:":19" }}
+                    </td>
+                    <td style="color: #79c0ff; font-family: 'JetBrains Mono', monospace; font-size: 0.75rem;">{{ event.event_type }}</td>
+                    <td>
+                        <span class="sev-badge sev-{{ event.severity }}">
+                            {{ event.severity|upper }}
+                        </span>
+                    </td>
+                    <td>
+                        <span class="status-badge">
+                            {{ event.status }}
+                        </span>
+                    </td>
+                    <td><code>{{ event.source_ip }}</code></td>
+                    <td style="color: var(--text-muted); font-family: 'JetBrains Mono', monospace; font-size: 0.75rem;">{{ event.hostname }}</td>
+                    <td style="color: var(--text-muted); font-size: 0.75rem; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="{{ event.description }}">
+                        {{ event.description }}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" style="text-align: center; color: var(--text-muted); padding: 40px; font-size: 0.8rem;">
+                        <i class="fas fa-info-circle me-1"></i> No Elasticsearch events found
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const severityCtx = document.getElementById('severityChart').getContext('2d');
+    new Chart(severityCtx, {
+        type: 'doughnut',
+        data: {
+            labels: ['Critical', 'High', 'Medium', 'Low'],
+            datasets: [{
+                data: [{{ critical_alerts }}, {{ high_alerts }}, {{ medium_alerts }}, {{ low_alerts }}],
+                backgroundColor: ['#f85149', '#d29922', '#e3b341', '#3fb950'],
+                borderWidth: 0,
+                hoverOffset: 4
+            }]
+        },
+        options: {
+            responsive: true,
+            cutout: '70%',
+            plugins: {
+                legend: {
+                    position: 'bottom',
+                    labels: {
+                        color: '#8b949e',
+                        padding: 15,
+                        font: { size: 11 }
+                    }
+                }
+            }
+        }
+    });
+
+    const typeCtx = document.getElementById('typeChart').getContext('2d');
+    new Chart(typeCtx, {
+        type: 'bar',
+        data: {
+            labels: ['Brute Force', 'Port Scan', 'Blacklisted IP', 'Suspicious Login', 'Malware'],
+            datasets: [{
+                data: [{{ brute_force_count }}, {{ port_scan_count }}, {{ blacklisted_count }}, {{ suspicious_count }}, {{ malware_count }}],
+                backgroundColor: ['#f85149', '#d29922', '#388bfd', '#e3b341', '#f85149'],
+                borderRadius: 4,
+                borderWidth: 0,
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: { legend: { display: false } },
+            scales: {
+                y: {
+                    ticks: { color: '#484f58', stepSize: 1 },
+                    grid: { color: '#1c2333' },
+                    border: { color: '#1c2333' }
+                },
+                x: {
+                    ticks: { color: '#484f58' },
+                    grid: { display: false },
+                    border: { color: '#1c2333' }
+                }
+            }
+        }
+    });
+
+    const trendCtx = document.getElementById('trendChart').getContext('2d');
+    new Chart(trendCtx, {
+        type: 'line',
+        data: {
+            labels: {{ trend_labels|safe }},
+            datasets: [{
+                label: 'Alerts',
+                data: {{ trend_values|safe }},
+                borderColor: '#388bfd',
+                backgroundColor: 'rgba(56, 139, 253, 0.1)',
+                fill: true,
+                tension: 0.4,
+                pointRadius: 2,
+                borderWidth: 2
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: { legend: { display: false } },
+            scales: {
+                y: {
+                    ticks: { color: '#484f58', stepSize: 1 },
+                    grid: { color: '#1c2333' },
+                    border: { color: '#1c2333' }
+                },
+                x: {
+                    ticks: { color: '#484f58' },
+                    grid: { display: false },
+                    border: { color: '#1c2333' }
+                }
+            }
+        }
+    });
+
+    // Auto-refresh timer
+    let seconds = 30;
+    const timer = document.getElementById('refresh-timer');
+    if (timer) {
+        setInterval(function(){
+            seconds--;
+            timer.innerHTML = '<i class="fas fa-sync-alt me-1"></i>' + seconds + 's';
+            if(seconds <= 0) window.location.reload();
+        }, 1000);
+    }
+</script>
+{% endblock %}

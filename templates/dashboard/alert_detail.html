@@ -1,0 +1,230 @@
+{% extends 'base.html' %}
+{% block nav_alerts %}active{% endblock %}
+{% block breadcrumbs %}
+<a href="{% url 'alerts_list' %}">Alerts Queue</a>
+<i class="fas fa-chevron-right" style="font-size: 0.5rem; color: var(--text-tertiary);"></i>
+<span class="breadcrumb-active">Alert #{{ alert.id }}</span>
+{% endblock %}
+{% block page_title %}Alert Dossier{% endblock %}
+
+{% block workspace %}
+<main class="workspace-flush" style="display: flex; gap: 16px; padding: 16px;">
+    
+    <!-- LEFT PANE: Context & Evidence -->
+    <div class="pane" style="flex: 2; height: 100%;">
+        <div class="pane-header">
+            <span><i class="fas fa-exclamation-triangle" style="color: var(--yellow);"></i> Alert Overview</span>
+            <div style="display: flex; gap: 8px;">
+                {% if alert.intel %}
+                <span class="sev-badge" style="border-color: {% if alert.intel.risk_score > 50 %}rgba(255,51,51,0.3){% else %}rgba(0,255,102,0.3){% endif %}; color: {% if alert.intel.risk_score > 50 %}var(--red){% else %}var(--green){% endif %};">INTEL: {{ alert.intel.risk_score }}%</span>
+                {% endif %}
+                <span class="sev-badge sev-{{ alert.severity }}">{{ alert.severity|upper }}</span>
+            </div>
+        </div>
+        <div class="pane-body" style="display: flex; flex-direction: column; gap: 16px;">
+            
+            <!-- Context Grid -->
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                <div>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary); margin-bottom: 4px;">SOURCE IP</div>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <a href="{% url 'events' %}?q={{ alert.source_ip }}" class="pivot-link">{{ alert.source_ip }}</a>
+                        <a href="{% url 'events' %}?q={{ alert.source_ip }}" class="hud-btn" style="font-size: 0.6rem; padding: 2px 4px;">LOGS</a>
+                    </div>
+                    {% if alert.intel %}
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-secondary); margin-top: 4px;">
+                        {{ alert.intel.data.countryName|default:"Unknown" }} · {{ alert.intel.data.isp|default:"Unknown ISP" }}
+                    </div>
+                    {% endif %}
+                </div>
+                <div>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary); margin-bottom: 4px;">DESTINATION IP</div>
+                    <a href="{% url 'events' %}?q={{ alert.destination_ip }}" class="pivot-link">{{ alert.destination_ip }}</a>
+                </div>
+                <div>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary); margin-bottom: 4px;">FIRST SEEN</div>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.75rem;">{{ alert.timestamp|date:"Y-m-d H:i:s" }}</div>
+                </div>
+                <div>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary); margin-bottom: 4px;">OCCURRENCES</div>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.75rem;">{{ alert.occurrence_count }}×</div>
+                </div>
+            </div>
+
+            <!-- Description -->
+            <div>
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary); margin-bottom: 4px;">TRIGGER SIGNATURE</div>
+                <div style="background: var(--surface-raised); border: 1px solid var(--border); padding: 8px 12px; font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; color: var(--yellow);">
+                    {{ alert.description }}
+                </div>
+            </div>
+
+            {% if alert.intel %}
+            <!-- Intel Box -->
+            <div>
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary); margin-bottom: 4px;">THREAT INTELLIGENCE</div>
+                <div style="background: var(--surface-raised); border: 1px solid var(--border); padding: 12px;">
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
+                        <span style="font-size: 0.75rem;">AbuseIPDB Risk Score</span>
+                        <span style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: var(--text-secondary);">{{ alert.intel.data.totalReports|default:0 }} reports</span>
+                    </div>
+                    <div style="height: 2px; background: var(--bg); width: 100%; margin-bottom: 8px;">
+                        <div style="height: 100%; background: {% if alert.intel.risk_score > 50 %}var(--red){% else %}var(--green){% endif %}; width: {{ alert.intel.risk_score }}%;"></div>
+                    </div>
+                    <div style="font-size: 0.7rem; color: var(--text-secondary);">
+                        {% if alert.intel.is_malicious %}
+                        <span style="color: var(--red);">[!] Confirmed malicious activity</span>
+                        {% else %}
+                        <span style="color: var(--green);">[✓] Below threat threshold</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Timeline Table -->
+            <div style="flex: 1; display: flex; flex-direction: column; min-height: 0;">
+                <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary); margin-bottom: 4px; display: flex; justify-content: space-between;">
+                    <span>CORRELATED TELEMETRY</span>
+                    <span>[Last 50 events]</span>
+                </div>
+                <div style="flex: 1; border: 1px solid var(--border); overflow: hidden; display: flex; flex-direction: column;">
+                    <div style="flex: 1; overflow-y: auto;">
+                        <table class="hud-table">
+                            <thead>
+                                <tr>
+                                    <th style="padding-left: 12px;">Time</th>
+                                    <th>Type</th>
+                                    <th>Host</th>
+                                    <th>User</th>
+                                    <th style="padding-right: 12px;">Description</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for event in timeline %}
+                                <tr>
+                                    <td style="font-family: 'JetBrains Mono', monospace; color: var(--text-tertiary); padding-left: 12px;">{{ event.timestamp|slice:"11:19" }}</td>
+                                    <td style="font-family: 'JetBrains Mono', monospace;">{{ event.event_type }}</td>
+                                    <td>{{ event.hostname }}</td>
+                                    <td style="color: var(--text-tertiary);">{{ event.username|default:"-" }}</td>
+                                    <td style="padding-right: 12px; max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ event.description }}</td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="5" style="text-align: center; color: var(--text-tertiary); padding: 30px 0;">No matching telemetry</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- RIGHT PANE: Actions -->
+    <div style="flex: 1; display: flex; flex-direction: column; gap: 16px;">
+        
+        <!-- Action Box -->
+        <div class="pane">
+            <div class="pane-header"><span><i class="fas fa-terminal"></i> Response Actions</span></div>
+            <div class="pane-body" style="display: flex; flex-direction: column; gap: 16px;">
+                
+                <!-- Status -->
+                <div>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary); margin-bottom: 8px;">SET STATUS</div>
+                    <form method="POST" action="{% url 'update_alert_status' alert.id %}">
+                        {% csrf_token %}
+                        <div style="display: flex; gap: 4px;">
+                            <button type="submit" name="status" value="investigating" class="hud-btn {% if alert.status == 'investigating' %}primary{% endif %}" style="flex: 1;">INV</button>
+                            <button type="submit" name="status" value="resolved" class="hud-btn {% if alert.status == 'resolved' %}primary{% endif %}" style="flex: 1;">RES</button>
+                            <button type="submit" name="status" value="false_positive" class="hud-btn {% if alert.status == 'false_positive' %}primary{% endif %}" style="flex: 1;">FP</button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Assign -->
+                <div>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary); margin-bottom: 8px;">ASSIGN LEAD</div>
+                    <form method="POST" action="{% url 'assign_alert' alert.id %}" style="display: flex; gap: 4px;">
+                        {% csrf_token %}
+                        <select name="user_id" class="hud-input" style="flex: 1;">
+                            <option value="">Unassigned</option>
+                            {% for analyst in analysts %}
+                            <option value="{{ analyst.id }}" {% if alert.assigned_to.id == analyst.id %}selected{% endif %}>{{ analyst.full_name }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="hud-btn primary">SET</button>
+                    </form>
+                </div>
+
+                <!-- Escalate -->
+                <div>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary); margin-bottom: 8px;">ESCALATION</div>
+                    {% if alert.incident %}
+                    <div style="border: 1px solid var(--border); padding: 6px 10px; font-size: 0.75rem;">
+                        Linked: <a href="{% url 'incident_detail' alert.incident.id %}" class="pivot-link">INC-{{ alert.incident.id }}</a>
+                    </div>
+                    {% else %}
+                    <form method="POST" action="{% url 'escalate_to_incident' alert.id %}" style="display: flex; flex-direction: column; gap: 4px;">
+                        {% csrf_token %}
+                        <select name="incident_id" class="hud-input">
+                            <option value="">[Create New Case File]</option>
+                            {% for inc in open_incidents %}
+                            <option value="{{ inc.id }}">INC-{{ inc.id }}: {{ inc.title|slice:":25" }}...</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="hud-btn" style="color: var(--red); border-color: rgba(255,51,51,0.3);">ESCALATE TO INCIDENT</button>
+                    </form>
+                    {% endif %}
+                </div>
+
+                <!-- Suppress -->
+                <div>
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary); margin-bottom: 8px;">SUPPRESSION</div>
+                    <form method="POST" action="{% url 'add_suppression_rule' %}" style="display: flex; flex-direction: column; gap: 4px;">
+                        {% csrf_token %}
+                        <input type="hidden" name="source_ip" value="{{ alert.source_ip }}">
+                        <input type="hidden" name="alert_type" value="{{ alert.alert_type }}">
+                        <input type="hidden" name="next" value="{{ request.path }}">
+                        <select name="duration" class="hud-input">
+                            <option value="24h">24h Filter</option>
+                            <option value="7d">7d Filter</option>
+                            <option value="permanent">Permanent Exclude</option>
+                        </select>
+                        <input type="text" name="reason" class="hud-input" placeholder="Justification..." required>
+                        <button type="submit" class="hud-btn" style="color: var(--orange); border-color: rgba(255,136,0,0.3);">MUTE SIGNATURE</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Notes Box -->
+        <div class="pane" style="flex: 1;">
+            <div class="pane-header"><span><i class="fas fa-comment-alt"></i> Intelligence Log</span></div>
+            <div class="pane-body" style="display: flex; flex-direction: column;">
+                <div style="flex: 1; overflow-y: auto; margin-bottom: 12px; display: flex; flex-direction: column; gap: 12px;">
+                    {% for note in notes %}
+                    <div>
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
+                            <span style="color: var(--blue); font-size: 0.7rem; font-weight: 500;">{{ note.user.username }}</span>
+                            <span style="font-family: 'JetBrains Mono', monospace; font-size: 0.6rem; color: var(--text-tertiary);">{{ note.timestamp|date:"M d, H:i" }}</span>
+                        </div>
+                        <div style="color: var(--text-secondary); font-size: 0.75rem; line-height: 1.4;">{{ note.content }}</div>
+                    </div>
+                    {% empty %}
+                    <div style="text-align: center; color: var(--text-tertiary); padding: 20px 0; font-size: 0.7rem;">Empty log</div>
+                    {% endfor %}
+                </div>
+                
+                <form method="POST" action="{% url 'add_alert_note' alert.id %}" style="display: flex; flex-direction: column; gap: 4px;">
+                    {% csrf_token %}
+                    <textarea name="content" class="hud-input" rows="2" placeholder="Append observation..." required style="resize: none;"></textarea>
+                    <button type="submit" class="hud-btn primary">APPEND</button>
+                </form>
+            </div>
+        </div>
+
+    </div>
+</main>
+{% endblock %}

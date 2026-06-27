@@ -1,0 +1,170 @@
+{% extends 'base.html' %}
+{% block nav_hunting %}active{% endblock %}
+{% block breadcrumbs %}
+<span class="breadcrumb-active">IOC Hunting</span>
+{% endblock %}
+{% block page_title %}Threat Hunting{% endblock %}
+
+{% block workspace %}
+<main class="workspace-flush" style="display: flex; flex-direction: column; gap: 16px; padding: 16px;">
+    
+    <!-- Top Search Pane -->
+    <div class="pane" style="flex-shrink: 0;">
+        <div class="pane-header"><span><i class="fas fa-search"></i> Indicator Query Engine</span></div>
+        <div class="pane-body" style="padding: 16px;">
+            <form method="get" style="display: flex; gap: 8px;">
+                <div style="flex: 1; position: relative;">
+                    <i class="fas fa-terminal" style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-tertiary); font-size: 0.75rem;"></i>
+                    <input type="text" name="q" value="{{ query }}" placeholder="Enter IOC (IP, host, signature)..." class="hud-input" style="padding-left: 32px; font-size: 0.85rem;" required>
+                </div>
+                <button type="submit" class="hud-btn primary" style="padding: 0 24px; font-weight: 600;">HUNT</button>
+                {% if query %}
+                <a href="{% url 'threat_hunting' %}" class="hud-btn" style="padding: 0 16px; color: var(--red); border-color: rgba(255,51,51,0.3);"><i class="fas fa-times"></i></a>
+                {% endif %}
+            </form>
+        </div>
+    </div>
+
+    {% if not query %}
+    <!-- Help Panes -->
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; flex: 1;">
+        <div class="pane" style="border-style: dashed;">
+            <div class="pane-header" style="background: transparent;"><span>TARGET SCOPE</span></div>
+            <div class="pane-body" style="color: var(--text-secondary); font-size: 0.75rem; line-height: 1.6;">
+                <p>The hunting engine queries across all indexed telemetry and active case files.</p>
+                <ul style="font-family: 'JetBrains Mono', monospace; list-style-type: none; padding-left: 0;">
+                    <li style="margin-bottom: 4px;">> IP Addresses (<span style="color: var(--blue);">198.51.100.12</span>)</li>
+                    <li style="margin-bottom: 4px;">> Device Hostnames (<span style="color: var(--blue);">target-svr-01</span>)</li>
+                    <li style="margin-bottom: 4px;">> Event Signatures (<span style="color: var(--blue);">brute_force</span>)</li>
+                    <li style="margin-bottom: 4px;">> Note text & descriptions</li>
+                </ul>
+            </div>
+        </div>
+        <div class="pane" style="border-style: dashed;">
+            <div class="pane-header" style="background: transparent;"><span>CORRELATION ENGINE</span></div>
+            <div class="pane-body" style="color: var(--text-secondary); font-size: 0.75rem; line-height: 1.6;">
+                <p>Isolate persistent threats by cross-referencing matched alerts with raw Elasticsearch documents. Pivot directly into investigations.</p>
+            </div>
+        </div>
+    </div>
+    {% else %}
+    <!-- Results Split -->
+    <div style="display: flex; gap: 16px; flex: 1; min-height: 0;">
+        
+        <!-- Matched Alerts -->
+        <div class="pane" style="flex: 1; display: flex; flex-direction: column;">
+            <div class="pane-header" style="display: flex; justify-content: space-between;">
+                <span><i class="fas fa-exclamation-triangle" style="color: var(--yellow);"></i> Correlated Alerts</span>
+                <span style="color: var(--text-tertiary);">[{{ alerts|length }} hits]</span>
+            </div>
+            <div class="pane-body" style="padding: 0; overflow-y: auto;">
+                <table class="hud-table">
+                    <thead>
+                        <tr>
+                            <th style="padding-left: 12px;">ID</th>
+                            <th>Type</th>
+                            <th>Severity</th>
+                            <th>Source</th>
+                            <th style="padding-right: 12px;">Time</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for alert in alerts %}
+                        <tr style="cursor: pointer;" onclick="window.location='{% url 'alert_detail' alert.id %}'">
+                            <td style="font-family: 'JetBrains Mono', monospace; padding-left: 12px;">
+                                <a href="{% url 'alert_detail' alert.id %}" class="pivot-link" onclick="event.stopPropagation()">#{{ alert.id }}</a>
+                            </td>
+                            <td>{{ alert.get_alert_type_display }}</td>
+                            <td><span class="sev-badge sev-{{ alert.severity }}">{{ alert.severity|upper }}</span></td>
+                            <td>
+                                <a href="{% url 'events' %}?q={{ alert.source_ip }}" class="pivot-link" onclick="event.stopPropagation()">{{ alert.source_ip }}</a>
+                            </td>
+                            <td style="font-family: 'JetBrains Mono', monospace; color: var(--text-tertiary); font-size: 0.7rem; padding-right: 12px;">{{ alert.timestamp|date:"M d, H:i" }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="5" style="text-align: center; color: var(--text-tertiary); padding: 40px 0;">No alerts matched query</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Matched Telemetry -->
+        <div class="pane" style="flex: 1; display: flex; flex-direction: column;">
+            <div class="pane-header" style="display: flex; justify-content: space-between;">
+                <span><i class="fas fa-stream"></i> Raw Telemetry</span>
+                <span style="color: var(--text-tertiary);">[{{ events|length }} hits]</span>
+            </div>
+            <div class="pane-body" style="padding: 0; overflow-y: auto;">
+                <table class="hud-table">
+                    <thead>
+                        <tr>
+                            <th style="padding-left: 12px;">Time</th>
+                            <th>Type</th>
+                            <th>Source</th>
+                            <th>Host</th>
+                            <th style="padding-right: 12px;">Inspect</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for event in events %}
+                        <tr>
+                            <td style="font-family: 'JetBrains Mono', monospace; color: var(--text-tertiary); font-size: 0.7rem; padding-left: 12px;">{{ event.timestamp|slice:"11:19" }}</td>
+                            <td style="font-family: 'JetBrains Mono', monospace; font-size: 0.75rem;">{{ event.event_type }}</td>
+                            <td><a href="{% url 'events' %}?q={{ event.source_ip }}" class="pivot-link">{{ event.source_ip }}</a></td>
+                            <td style="color: var(--text-secondary); font-size: 0.75rem;">{{ event.hostname }}</td>
+                            <td style="padding-right: 12px;">
+                                <button class="hud-btn" style="font-size: 0.6rem; padding: 2px 6px;" onclick="inspectEvent({{ forloop.counter0 }})">JSON</button>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="5" style="text-align: center; color: var(--text-tertiary); padding: 40px 0;">No telemetry matched query</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+    {% endif %}
+</main>
+
+{% if query %}
+<!-- JSON Inspector Modal -->
+<div class="modal fade" id="eventInspectorModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fas fa-file-code me-2" style="color: var(--blue);"></i>Document Inspector</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" style="padding: 16px;">
+                <div style="background: var(--bg); border: 1px solid var(--border); padding: 14px; max-height: 360px; overflow-y: auto;">
+                    <pre id="jsonPreContainer" style="font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; color: var(--green); margin: 0; white-space: pre-wrap; word-wrap: break-word;"></pre>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if query %}
+<script>
+    const parsedEvents = JSON.parse('{% if events %}{{ events|safe|escapejs }}{% else %}[]{% endif %}');
+
+    function inspectEvent(index) {
+        const event = parsedEvents[index];
+        if (!event) return;
+        document.getElementById('jsonPreContainer').innerText = JSON.stringify(event, null, 4);
+        const modal = new bootstrap.Modal(document.getElementById('eventInspectorModal'));
+        modal.show();
+    }
+</script>
+{% endif %}
+{% endblock %}

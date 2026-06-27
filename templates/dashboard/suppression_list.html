@@ -1,0 +1,131 @@
+{% extends 'base.html' %}
+{% block nav_suppressions %}active{% endblock %}
+{% block breadcrumbs %}
+<span class="breadcrumb-active">Filter Engine</span>
+{% endblock %}
+{% block page_title %}Suppression Rules{% endblock %}
+
+{% block workspace %}
+<main class="workspace-flush" style="display: flex; gap: 16px; padding: 16px;">
+    
+    <!-- LEFT PANE: Creation -->
+    <div style="flex: 1; display: flex; flex-direction: column; min-width: 300px; max-width: 350px;">
+        <div class="pane" style="flex: 1;">
+            <div class="pane-header"><span><i class="fas fa-plus-square"></i> New Exclusion Rule</span></div>
+            <div class="pane-body" style="display: flex; flex-direction: column; gap: 16px;">
+                <form method="POST" action="{% url 'add_suppression_rule' %}" style="display: flex; flex-direction: column; gap: 16px;">
+                    {% csrf_token %}
+                    
+                    <div>
+                        <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary); margin-bottom: 8px;">SOURCE IP (OPTIONAL)</div>
+                        <input type="text" name="source_ip" class="hud-input" placeholder="e.g. 192.168.5.50">
+                    </div>
+
+                    <div>
+                        <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary); margin-bottom: 8px;">ALERT SIGNATURE (OPTIONAL)</div>
+                        <select name="alert_type" class="hud-input">
+                            <option value="">[ANY SIGNATURE]</option>
+                            <option value="port_scan">Port Scan</option>
+                            <option value="brute_force">Brute Force</option>
+                            <option value="malware">Malware</option>
+                            <option value="suspicious_login">Suspicious Login</option>
+                            <option value="blacklisted_ip">Blacklisted IP</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary); margin-bottom: 8px;">TTL (DURATION)</div>
+                        <select name="duration" class="hud-input">
+                            <option value="24h">24 Hours</option>
+                            <option value="7d">7 Days</option>
+                            <option value="30d">30 Days</option>
+                            <option value="permanent">Permanent Exclude</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary); margin-bottom: 8px;">JUSTIFICATION</div>
+                        <input type="text" name="reason" class="hud-input" placeholder="Authorized vulnerability scanner..." required>
+                    </div>
+
+                    <button type="submit" class="hud-btn primary" style="margin-top: auto; padding: 10px;">DEPLOY EXCLUSION</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- RIGHT PANE: List -->
+    <div style="flex: 2; display: flex; flex-direction: column;">
+        <div class="pane" style="flex: 1; display: flex; flex-direction: column;">
+            <div class="pane-header" style="display: flex; justify-content: space-between;">
+                <span><i class="fas fa-sliders-h"></i> Active Suppression Engine</span>
+                <span style="color: var(--green);">[ACTIVE SET: {{ active_count }} / {{ rules|length }} TOTAL]</span>
+            </div>
+            
+            <div class="pane-body" style="padding: 0; overflow-y: auto;">
+                <table class="hud-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 80px; padding-left: 12px;">State</th>
+                            <th>Trigger Logic</th>
+                            <th>Justification</th>
+                            <th>Expiration</th>
+                            <th style="width: 60px; padding-right: 12px;">Kill</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for rule in rules %}
+                        <tr>
+                            <td style="padding-left: 12px;">
+                                {% if rule.is_active %}
+                                    <span class="sev-badge sev-low">ACTIVE</span>
+                                {% else %}
+                                    <span class="sev-badge" style="border-color: var(--border); color: var(--text-tertiary);">EXPIRED</span>
+                                {% endif %}
+                            </td>
+                            <td style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; line-height: 1.6;">
+                                {% if rule.source_ip %}
+                                    <div style="color: var(--blue);">IP == <a href="{% url 'events' %}?q={{ rule.source_ip }}" class="pivot-link">{{ rule.source_ip }}</a></div>
+                                {% endif %}
+                                {% if rule.alert_type %}
+                                    <div style="color: var(--yellow);">SIG == {{ rule.get_alert_type_display }}</div>
+                                {% endif %}
+                                {% if not rule.source_ip and not rule.alert_type %}
+                                    <span style="color: var(--red);">[ANY]</span>
+                                {% endif %}
+                            </td>
+                            <td style="font-size: 0.75rem;">
+                                <div style="color: var(--text); margin-bottom: 2px;">{{ rule.reason }}</div>
+                                <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.6rem; color: var(--text-tertiary);">OP: {{ rule.created_by.username|default:"System" }}</div>
+                            </td>
+                            <td style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: var(--text-secondary);">
+                                {% if rule.duration == 'permanent' %}
+                                    INF
+                                {% elif rule.expires_at %}
+                                    {{ rule.expires_at|date:"Y-m-d H:i" }}
+                                {% endif %}
+                            </td>
+                            <td style="padding-right: 12px;">
+                                <form method="POST" action="{% url 'delete_suppression_rule' rule.id %}" style="margin: 0;">
+                                    {% csrf_token %}
+                                    <button type="submit" class="hud-btn" style="color: var(--red); border-color: rgba(255,51,51,0.3);" onclick="return confirm('Kill exclusion rule?')" title="Delete Rule">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="5" style="text-align: center; color: var(--text-tertiary); padding: 60px 0;">
+                                <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.75rem;">[ ENGINE IDLE: NO EXCLUSIONS LOADED ]</div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+</main>
+{% endblock %}
